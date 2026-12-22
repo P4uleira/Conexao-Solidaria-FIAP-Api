@@ -1,0 +1,145 @@
+# MongoDB com o banco doacoes_db (Worker grava, API só lê).
+# É um replica set de um nó só (rs0), porque transações no MongoDB exigem replica set.
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongodb
+  labels: { app: mongodb }
+spec:
+  clusterIP: None
+  # O Job de iniciação precisa achar o pod pelo nome antes de ele ficar pronto
+  publishNotReadyAddresses: true
+  selector: { app: mongodb }
+  ports:
+    - { name: mongodb, port: 27017, targetPort: mongodb }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mongodb
+  labels: { app: mongodb }
+spec:
+  serviceName: mongodb
+  replicas: 1
+  selector:
+    matchLabels: { app: mongodb }
+  template:
+    metadata:
+      labels: { app: mongodb }
+    spec:
+      initContainers:
+        # O mongod recusa keyFile que outros usuários possam ler; o volume de Secret não garante isso
+        - name: preparar-keyfile
+          image: mongo:8.0
+          command: [sh, -c, 'install -m 400 -o mongodb -g mongodb /secret/keyfile /keyfile/keyfile']
+          volumeMounts:
+            - { name: keyfile-secret, mountPath: /secret }
+            - { name: keyfile, mountPath: /keyfile }
+      containers:
+        - name: mongodb
+          image: mongo:8.0
+          args: [--replSet, rs0, --keyFile, /keyfile/keyfile, --bind_ip_all, --wiredTigerCacheSizeGB, "0.25"]
+          ports:
+            - { name: mongodb, containerPort: 27017 }
+          env:
+            - name: MONGO_INITDB_ROOT_USERNAME
+              valueFrom: { secretKeyRef: { name: conexao-secret, key: MONGO_ROOT_USER } }
+            - name: MONGO_INITDB_ROOT_PASSWORD
+              valueFrom: { secretKeyRef: { name: conexao-secret, key: MONGO_ROOT_PASSWORD } }
+          startupProbe:
+            tcpSocket: { port: mongodb }
+            periodSeconds: 5
+            failureThreshold: 36
+          # Pronto só quando o nó já é o primário do replica set
+          readinessProbe:
+            exec:
+              command: [mongosh, --quiet, --eval, 'if (!db.hello().isWritablePrimary) quit(1)']
+            periodSeconds: 20
+            timeoutSeconds: 15
+          livenessProbe:
+            tcpSocket: { port: mongodb }
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 768Mi }
+          volumeMounts:
+            - { name: dados, mountPath: /data/db }
+            - { name: keyfile, mountPath: /keyfile, readOnly: true }
+      volumes:
+        - name: keyfile-secret
+          secret:
+            secretName: conexao-secret
+            items: [{ key: MONGO_KEYFILE, path: keyfile }]
+        - name: keyfile
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: dados
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 1Gi } }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mongodb-iniciar
+data:
+  # Pode rodar mais de uma vez: só cria o que ainda não existe
+  iniciar.js: |
+    const admin = db.getSiblingDB('admin');
+    try {
+      rs.status();
+      print('rs0 já existe');
+    } catch (e) {
+      if (e.codeName !== 'NotYetInitialized') throw e;
+      rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongodb-0.mongodb:27017' }] });
+      print('rs0 criado');
+    }
+    while (!db.hello().isWritablePrimary) sleep(500);
+    for (const [user, pwd, role] of [
+      ['worker', process.env.MONGO_WORKER_PASSWORD, 'readWrite'],
+      ['api', process.env.MONGO_API_PASSWORD, 'read'],
+    ]) {
+      if (admin.getUser(user)) continue;
+      admin.createUser({ user, pwd, roles: [{ role, db: 'doacoes_db' }] });
+      print('usuário criado: ' + user + ' (' + role + ' em doacoes_db)');
+    }
+---
+# Inicia o replica set e cria os usuários do Worker e da API, uma única vez
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mongodb-iniciar
+  labels: { app: mongodb-iniciar }
+spec:
+  backoffLimit: 10
+  template:
+    metadata:
+      labels: { app: mongodb-iniciar }
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: iniciar
+          image: mongo:8.0
+          command:
+            - sh
+            - -c
+            - |
+              until mongosh --quiet --host mongodb-0.mongodb -u "$MONGO_ROOT_USER" -p "$MONGO_ROOT_PASSWORD" \
+                    --authenticationDatabase admin /scripts/iniciar.js; do
+                echo "MongoDB ainda não respondeu; nova tentativa em 3 s"; sleep 3
+              done
+          env:
+            - name: MONGO_ROOT_USER
+              valueFrom: { secretKeyRef: { name: conexao-secret, key: MONGO_ROOT_USER } }
+            - name: MONGO_ROOT_PASSWORD
+              valueFrom: { secretKeyRef: { name: conexao-secret, key: MONGO_ROOT_PASSWORD } }
+            - name: MONGO_WORKER_PASSWORD
+              valueFrom: { secretKeyRef: { name: conexao-secret, key: MONGO_WORKER_PASSWORD } }
+            - name: MONGO_API_PASSWORD
+              valueFrom: { secretKeyRef: { name: conexao-secret, key: MONGO_API_PASSWORD } }
+          volumeMounts:
+            - { name: scripts, mountPath: /scripts }
+      volumes:
+        - name: scripts
+          configMap: { name: mongodb-iniciar }

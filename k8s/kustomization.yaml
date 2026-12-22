@@ -1,0 +1,34 @@
+# Sobe tudo, menos o Zabbix:  kubectl apply -k k8s
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: conexao-solidaria
+resources:
+  - namespace.yaml
+  - app/configmap.yaml
+  - app/postgres.yaml
+  - app/mongodb.yaml
+  - app/rabbitmq.yaml
+  - app/api.yaml
+  - app/worker.yaml
+  - observabilidade/prometheus.yaml
+  - observabilidade/grafana.yaml
+
+# Imagens geradas localmente. Para usar as do CI, troque por:
+#   newName: ghcr.io/<usuario>/conexao-solidaria-api   newTag: latest
+images:
+  - name: conexao-solidaria-api
+    newTag: local
+  - name: conexao-solidaria-worker
+    newTag: local
+
+# secret.env não vai para o Git: copie de secret.env.example
+secretGenerator:
+  - name: conexao-secret
+    envs: [secret.env]
+    options:
+      disableNameSuffixHash: true
+
+configMapGenerator:
+  - name: grafana-dashboards
+    files:
+      - observabilidade/dashboards/conexao-solidaria.json

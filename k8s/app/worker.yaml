@@ -1,0 +1,66 @@
+# Só para /health e /metrics dentro do cluster; o trabalho do Worker chega pela fila
+apiVersion: v1
+kind: Service
+metadata:
+  name: worker
+  labels: { app: worker }
+spec:
+  selector: { app: worker }
+  ports:
+    - { name: http, port: 8080, targetPort: http }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  labels: { app: worker }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: worker }
+  template:
+    metadata:
+      labels: { app: worker }
+      annotations:
+        # O Prometheus descobre os pods por estas anotações
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: /metrics
+    spec:
+      containers:
+        - name: worker
+          image: conexao-solidaria-worker
+          imagePullPolicy: IfNotPresent
+          ports:
+            - { name: http, containerPort: 8080 }
+          envFrom:
+            - configMapRef: { name: conexao-config }
+          env:
+            # O Kubernetes troca $(NOME) pelo valor das variáveis já definidas
+            - name: MONGO_PASSWORD
+              valueFrom: { secretKeyRef: { name: conexao-secret, key: MONGO_WORKER_PASSWORD } }
+            - name: ConnectionStrings__Doacoes
+              value: "mongodb://worker:$(MONGO_PASSWORD)@$(MONGO_HOST)/doacoes_db?replicaSet=rs0&authSource=admin"
+            - name: RabbitMq__User
+              valueFrom: { secretKeyRef: { name: conexao-secret, key: RABBITMQ_USER } }
+            - name: RabbitMq__Password
+              valueFrom: { secretKeyRef: { name: conexao-secret, key: RABBITMQ_PASSWORD } }
+          startupProbe:
+            httpGet: { path: /health/live, port: http }
+            periodSeconds: 3
+            failureThreshold: 40
+          livenessProbe:
+            httpGet: { path: /health/live, port: http }
+            periodSeconds: 15
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet: { path: /health/ready, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 384Mi }
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }

@@ -1,0 +1,72 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: zabbix-configuracao
+data:
+  # Importado pela API do Zabbix. Pode ser reimportado: atualiza o que já existe.
+  hosts.json: |
+    {"zabbix_export": {"version": "8.0",
+      "host_groups": [{"uuid": "6f1d2c3b4a5948678796a5b4c3d2e1f0", "name": "Conexao Solidaria"}],
+      "hosts": [
+        {"host": "conexao-api", "name": "API", "groups": [{"name": "Conexao Solidaria"}],
+         "httptests": [{"name": "Saude", "delay": "30s", "attempts": "1",
+           "steps": [{"name": "health", "url": "http://api:8080/health/ready", "timeout": "10s", "status_codes": "200"}]}]},
+        {"host": "conexao-worker", "name": "Worker", "groups": [{"name": "Conexao Solidaria"}],
+         "httptests": [{"name": "Saude", "delay": "30s", "attempts": "1",
+           "steps": [{"name": "health", "url": "http://worker:8080/health/ready", "timeout": "10s", "status_codes": "200"}]}]}
+      ],
+      "triggers": [
+        {"expression": "last(/conexao-api/web.test.fail[Saude])<>0", "name": "API fora do ar", "priority": "HIGH"},
+        {"expression": "last(/conexao-worker/web.test.fail[Saude])<>0", "name": "Worker fora do ar", "priority": "HIGH"}
+      ]}}
+  configurar.sh: |
+    set -eu
+    URL=http://zabbix-web:8080/api_jsonrpc.php
+    chamar() { # método, params, token
+      curl -sS --max-time 60 -H 'Content-Type: application/json-rpc' ${3:+-H "Authorization: Bearer $3"} \
+        -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":$2}" "$URL"
+    }
+    entrar() { chamar user.login "{\"username\":\"Admin\",\"password\":\"$1\"}" | sed -n 's/.*"result":"\([^"]*\)".*/\1/p'; }
+
+    until chamar apiinfo.version '[]' 2>/dev/null | grep -q '"result"'; do echo "Aguardando o Zabbix..."; sleep 5; done
+
+    TOKEN=$(entrar "$ZABBIX_ADMIN_PASSWORD")
+    if [ -z "$TOKEN" ]; then
+      # Primeira vez: entra com a senha de fábrica e troca pela do Secret
+      TOKEN=$(entrar zabbix)
+      [ -n "$TOKEN" ] || { echo "Não foi possível entrar no Zabbix"; exit 1; }
+      R=$(chamar user.update "{\"userid\":\"1\",\"current_passwd\":\"zabbix\",\"passwd\":\"$ZABBIX_ADMIN_PASSWORD\"}" "$TOKEN")
+      echo "$R" | grep -q '"result"' || { echo "Falha ao trocar a senha: $R"; exit 1; }
+      TOKEN=$(entrar "$ZABBIX_ADMIN_PASSWORD")
+      echo "Senha do usuário Admin trocada"
+    fi
+
+    FONTE=$(tr -d '\n' < /config/hosts.json | sed 's/\\/\\\\/g; s/"/\\"/g')
+    REGRA='{"createMissing":true,"updateExisting":true}'
+    R=$(chamar configuration.import "{\"format\":\"json\",\"rules\":{\"host_groups\":$REGRA,\"hosts\":$REGRA,\"httptests\":$REGRA,\"triggers\":$REGRA},\"source\":\"$FONTE\"}" "$TOKEN")
+    echo "$R" | grep -q '"result":true' || { echo "Falha ao importar: $R"; exit 1; }
+    echo "Verificações da API e do Worker configuradas"
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: zabbix-configurar
+spec:
+  backoffLimit: 10
+  template:
+    metadata:
+      labels: { app: zabbix-configurar }
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: configurar
+          image: curlimages/curl:8.24.0
+          command: [sh, /config/configurar.sh]
+          env:
+            - name: ZABBIX_ADMIN_PASSWORD
+              valueFrom: { secretKeyRef: { name: conexao-secret, key: ZABBIX_ADMIN_PASSWORD } }
+          volumeMounts:
+            - { name: config, mountPath: /config }
+      volumes:
+        - name: config
+          configMap: { name: zabbix-configuracao }

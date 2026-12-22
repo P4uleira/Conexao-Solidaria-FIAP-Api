@@ -1,0 +1,99 @@
+# Ambiente local. As senhas abaixo são só para desenvolvimento e as portas
+# ficam abertas apenas para a própria máquina (127.0.0.1).
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: conexao
+      POSTGRES_PASSWORD: conexao-local
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U conexao"]
+      interval: 3s
+      retries: 20
+
+  # As transações do Worker exigem replica set, mesmo com um nó só. O healthcheck cria o rs0.
+  mongo:
+    image: mongo:8.0
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: conexao
+      MONGO_INITDB_ROOT_PASSWORD: conexao-local
+    entrypoint:
+      - bash
+      - -c
+      - |
+        echo "Y2hhdmUtaW50ZXJuYS1kby1yZXBsaWNhLXNldC1sb2NhbA==" > /tmp/rs-key
+        chmod 400 /tmp/rs-key && chown mongodb:mongodb /tmp/rs-key
+        exec docker-entrypoint.sh mongod --replSet rs0 --keyFile /tmp/rs-key --bind_ip_all
+    ports: ["127.0.0.1:27017:27017"]
+    volumes: ["mongo:/data/db"]
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - -u
+        - conexao
+        - -p
+        - conexao-local
+        - --eval
+        - |
+          try { rs.status() } catch (e) { rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "mongo:27017" }] }) }
+          if (!db.hello().isWritablePrimary) quit(1)
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: conexao
+      RABBITMQ_DEFAULT_PASS: conexao-local
+    ports: ["127.0.0.1:5672:5672", "127.0.0.1:15672:15672"]
+    volumes: ["rabbitmq:/var/lib/rabbitmq"]
+    hostname: rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  api:
+    image: conexao-solidaria-api
+    build:
+      context: .
+      dockerfile: src/ConexaoSolidaria.Api/Dockerfile
+    environment:
+      ConnectionStrings__Campanhas: Host=postgres;Database=campanhas_db;Username=conexao;Password=conexao-local
+      ConnectionStrings__Doacoes: mongodb://conexao:conexao-local@mongo:27017/doacoes_db?replicaSet=rs0&authSource=admin
+      RabbitMq__Host: rabbitmq
+      RabbitMq__User: conexao
+      RabbitMq__Password: conexao-local
+      Jwt__Key: chave-apenas-para-desenvolvimento-local-0123456789
+      GestorInicial__Email: gestor@esperancasolidaria.org
+      GestorInicial__Senha: Gestor@123
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on: &infra
+      postgres: { condition: service_healthy }
+      mongo: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
+  worker:
+    image: conexao-solidaria-worker
+    # O Worker fica em outro repositório, clonado ao lado deste.
+    build:
+      context: ${WORKER_DIR:-../Conexao-Solidaria-FIAP-Worker}
+      dockerfile: src/ConexaoSolidaria.Worker/Dockerfile
+    environment:
+      ConnectionStrings__Doacoes: mongodb://conexao:conexao-local@mongo:27017/doacoes_db?replicaSet=rs0&authSource=admin
+      RabbitMq__Host: rabbitmq
+      RabbitMq__User: conexao
+      RabbitMq__Password: conexao-local
+    ports: ["127.0.0.1:8081:8080"]
+    depends_on: *infra
+
+volumes:
+  postgres:
+  mongo:
+  rabbitmq:

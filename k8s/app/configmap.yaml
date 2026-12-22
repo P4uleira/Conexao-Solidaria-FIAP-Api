@@ -1,0 +1,13 @@
+# Configuração não sensível, compartilhada pela API e pelo Worker
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: conexao-config
+data:
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: "5432"
+  MONGO_HOST: mongodb-0.mongodb:27017
+  RabbitMq__Host: rabbitmq
+  RabbitMq__Port: "5672"
+  Jwt__Issuer: conexao-solidaria
+  Jwt__Audience: conexao-solidaria
