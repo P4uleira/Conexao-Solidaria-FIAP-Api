@@ -166,6 +166,6 @@ kind delete cluster --name conexao-solidaria
 
 ## O que foi testado
 
-Em cluster Kind novo (Kubernetes 1.37, Linux), com os mesmos YAML e código, antes de separar os dois repositórios: passos 1 a 6, fluxo de doação completo, todos os endereços da tabela, dashboard com dados reais, fila com o Worker desligado e alerta do Zabbix.
+Em cluster Kind novo (Kubernetes 1.37, Linux), com os dois repositórios clonados lado a lado: passos 1 a 6, fluxo de doação completo, todos os endereços da tabela, dashboard com dados reais, fila com o Worker desligado e alerta do Zabbix.
 
 Não foi testado: Windows, macOS, Minikube, Docker Desktop, imagens publicadas pelo CI e o download das imagens públicas pelo próprio cluster (no teste, elas foram baixadas antes e carregadas nele).
