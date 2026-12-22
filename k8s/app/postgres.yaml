@@ -1,0 +1,58 @@
+# PostgreSQL com o banco campanhas_db, usado só pela API, que cria o banco e as tabelas ao iniciar.
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  labels: { app: postgres }
+spec:
+  clusterIP: None
+  selector: { app: postgres }
+  ports:
+    - { name: postgres, port: 5432, targetPort: postgres }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  labels: { app: postgres }
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels: { app: postgres }
+  template:
+    metadata:
+      labels: { app: postgres }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:18-alpine
+          ports:
+            - { name: postgres, containerPort: 5432 }
+          env:
+            - name: POSTGRES_USER
+              valueFrom: { secretKeyRef: { name: conexao-secret, key: POSTGRES_USER } }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: conexao-secret, key: POSTGRES_PASSWORD } }
+            - { name: POSTGRES_DB, value: postgres }
+          readinessProbe:
+            exec: { command: [sh, -c, 'pg_isready -h 127.0.0.1 -U "$POSTGRES_USER"'] }
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe:
+            exec: { command: [sh, -c, 'pg_isready -h 127.0.0.1 -U "$POSTGRES_USER"'] }
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 512Mi }
+          volumeMounts:
+            # A partir da versão 18 a imagem guarda os dados em /var/lib/postgresql/<versão>
+            - { name: dados, mountPath: /var/lib/postgresql }
+  volumeClaimTemplates:
+    - metadata:
+        name: dados
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 1Gi } }

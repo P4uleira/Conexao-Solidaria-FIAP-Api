@@ -1,0 +1,8 @@
+# Opcional. Suba depois do resto:   kubectl apply -k k8s/zabbix
+# Para retirar sem afetar o resto:  kubectl delete -k k8s/zabbix
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: conexao-solidaria
+resources:
+  - zabbix.yaml
+  - configurar.yaml
