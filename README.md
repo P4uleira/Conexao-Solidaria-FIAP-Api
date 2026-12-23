@@ -6,8 +6,9 @@ Plataforma de campanhas e doações da ONG Esperança Solidária (Hackathon FIAP
 |---|---|---|
 | `ConexaoSolidaria.Api` | Login, doadores, campanhas, intenção de doação e consulta pública | PostgreSQL (`campanhas_db`) |
 | `ConexaoSolidaria.Worker` | Consome a fila e atualiza o total arrecadado | MongoDB (`doacoes_db`) |
+| `ConexaoSolidaria.Web` | Site em Blazor. Usa só a API | Nenhum |
 
-Cada serviço tem seu repositório. Este é o da API e também guarda o `docker-compose.yml`, os arquivos do Kubernetes e o script de demonstração. O outro é o do [Worker](https://github.com/P4uleira/Conexao-Solidaria-FIAP-Worker).
+A API e o Worker têm repositórios separados. Este é o da API e também guarda o site, o `docker-compose.yml`, os arquivos do Kubernetes e o script de demonstração. O outro é o do [Worker](https://github.com/P4uleira/Conexao-Solidaria-FIAP-Worker).
 
 A API valida a doação, publica `DoacaoRecebidaEvent` no RabbitMQ e responde 202. O Worker grava a doação e soma o total em uma única transação. A API só lê esse total.
 
@@ -44,6 +45,7 @@ Requisitos: Docker com Compose. Para o script de demonstração, também `curl` 
 
 | O quê | Endereço | Acesso local |
 |---|---|---|
+| Site | http://localhost:8082 | gestor inicial, abaixo |
 | Swagger da API | http://localhost:8080/swagger | |
 | Painel do RabbitMQ | http://localhost:15672 | `conexao` / `conexao-local` |
 | Gestor inicial | `POST /api/auth/login` | `gestor@esperancasolidaria.org` / `Gestor@123` |
@@ -65,6 +67,7 @@ Com o SDK do .NET 10:
 ```bash
 docker compose up -d postgres mongo rabbitmq
 dotnet run --project src/ConexaoSolidaria.Api      # http://localhost:8080
+dotnet run --project src/ConexaoSolidaria.Web      # http://localhost:8082
 dotnet run --project ../Conexao-Solidaria-FIAP-Worker/src/ConexaoSolidaria.Worker   # http://localhost:8081
 dotnet test                                        # não precisa de banco nem de fila
 ```
@@ -72,6 +75,18 @@ dotnet test                                        # não precisa de banco nem d
 ## Rodar no Kubernetes
 
 Com Prometheus, Grafana e Zabbix opcional: siga o [passo a passo do Kubernetes](k8s/README.md).
+
+## Site
+
+Feito em Blazor com páginas renderizadas no servidor. O enunciado não pede um site: ele é um extra.
+
+| Página | Acesso |
+|---|---|
+| `/` (campanhas ativas e total arrecadado), `/cadastro`, `/entrar` | Público |
+| `/doar/{id}` | Doador |
+| `/gestao` (listar, criar e editar campanhas) | GestorONG |
+
+O token da API fica em um cookie cifrado que o JavaScript não lê. A sessão termina junto com o token, ou quando o contêiner do site é recriado. As datas do formulário valem o dia inteiro no horário de São Paulo.
 
 ## Rotas
 
@@ -94,6 +109,7 @@ Os dois serviços expõem `/health/live`, `/health/ready` e `/metrics` (Promethe
 | `RabbitMq__Host`, `RabbitMq__Port`, `RabbitMq__User`, `RabbitMq__Password` | API e Worker |
 | `Jwt__Key` (mínimo de 32 caracteres), `Jwt__Issuer`, `Jwt__Audience` | API |
 | `GestorInicial__Email`, `GestorInicial__Senha` | API |
+| `Api__BaseUrl` | Site |
 
 O MongoDB precisa rodar como replica set, mesmo com um nó só, porque o Worker usa transações.
 
@@ -103,7 +119,7 @@ O MongoDB precisa rodar como replica set, mesmo com um nó só, porque o Worker 
 
 ## CI
 
-A cada push na `main` e em cada pull request, o GitHub Actions compila, roda os testes e gera a imagem Docker. No push na `main`, também publica `ghcr.io/p4uleira/conexao-solidaria-api`.
+A cada push na `main` e em cada pull request, o GitHub Actions compila, roda os testes e gera as imagens Docker da API e do site. No push na `main`, também publica `ghcr.io/p4uleira/conexao-solidaria-api` e `ghcr.io/p4uleira/conexao-solidaria-web`.
 
 ## Suposições
 

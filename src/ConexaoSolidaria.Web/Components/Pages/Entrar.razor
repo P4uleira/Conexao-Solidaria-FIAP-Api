@@ -1,0 +1,71 @@
+@page "/entrar"
+@inject ApiClient Api
+@inject NavigationManager Navegacao
+
+<PageTitle>Entrar | Conexão Solidária</PageTitle>
+
+<section class="faixa estreita">
+    <h1>Entrar</h1>
+    @if (Cadastro)
+    {
+        <p class="aviso certo" role="status">Cadastro feito. Entre para doar.</p>
+    }
+    @if (Expirada)
+    {
+        <p class="aviso erro" role="alert">Sua sessão terminou. Entre de novo.</p>
+    }
+    @if (erro is not null)
+    {
+        <p class="aviso erro" role="alert">@erro</p>
+    }
+    <EditForm Model="Modelo" FormName="entrar" OnValidSubmit="EnviarAsync">
+        <DataAnnotationsValidator />
+        <label for="email">Email</label>
+        <InputText id="email" type="email" autocomplete="username" @bind-Value="Modelo!.Email" />
+        <ValidationMessage For="() => Modelo!.Email" />
+        <label for="senha">Senha</label>
+        <InputText id="senha" type="password" autocomplete="current-password" @bind-Value="Modelo!.Senha" />
+        <ValidationMessage For="() => Modelo!.Senha" />
+        <button class="botao">Entrar</button>
+    </EditForm>
+    <p>Ainda não tem conta? <a href="/cadastro?voltar=@Uri.EscapeDataString(Formatos.CaminhoLocal(Voltar))">Cadastre-se como doador</a></p>
+</section>
+
+@code {
+    private string? erro;
+
+    [CascadingParameter] private HttpContext Http { get; set; } = default!;
+    [SupplyParameterFromForm] private Formulario? Modelo { get; set; }
+    [SupplyParameterFromQuery] private string? Voltar { get; set; }
+    [SupplyParameterFromQuery] private bool Cadastro { get; set; }
+    [SupplyParameterFromQuery] private bool Expirada { get; set; }
+
+    protected override void OnInitialized() => Modelo ??= new();
+
+    private async Task EnviarAsync()
+    {
+        try
+        {
+            var sessao = await Api.EntrarAsync(Modelo!.Email, Modelo.Senha);
+            var identidade = new ClaimsIdentity(
+            [
+                new Claim(ClaimTypes.Name, Modelo.Email),
+                new Claim(ClaimTypes.Role, sessao.Perfil),
+                new Claim(ApiClient.ClaimToken, sessao.Token),
+            ], CookieAuthenticationDefaults.AuthenticationScheme);
+
+            await Http.SignInAsync(new ClaimsPrincipal(identidade),
+                new AuthenticationProperties { ExpiresUtc = sessao.ExpiraEm });
+
+            var destino = Formatos.CaminhoLocal(Voltar);
+            Navegacao.NavigateTo(destino == "/" && sessao.Perfil == Perfis.GestorOng ? "/gestao" : destino);
+        }
+        catch (ApiException ex) { erro = ex.Message; }
+    }
+
+    private class Formulario
+    {
+        [Required(ErrorMessage = "Informe o email.")] public string Email { get; set; } = "";
+        [Required(ErrorMessage = "Informe a senha.")] public string Senha { get; set; } = "";
+    }
+}

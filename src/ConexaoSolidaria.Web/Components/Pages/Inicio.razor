@@ -1,0 +1,67 @@
+@page "/"
+@inject ApiClient Api
+
+<PageTitle>Conexão Solidária</PageTitle>
+
+<section class="capa">
+    <div>
+        <h1>Cada doação segura uma mão</h1>
+        <p>Escolha uma campanha da Esperança Solidária e veja quanto já foi arrecadado.</p>
+        <a class="botao" href="/#campanhas">Ver campanhas</a>
+    </div>
+    <Ciranda />
+</section>
+
+<section class="faixa" id="campanhas">
+    @if (Doacao)
+    {
+        <p class="aviso certo" role="status">Recebemos a sua doação. Ela está em processamento, e o total muda em instantes. <a href="/#campanhas">Atualizar</a></p>
+    }
+    <h2>Campanhas ativas</h2>
+
+    @if (erro is not null)
+    {
+        <p class="aviso erro" role="alert">@erro</p>
+    }
+    else if (campanhas.Count == 0)
+    {
+        <p>Nenhuma campanha ativa no momento. Volte em breve.</p>
+    }
+    else
+    {
+        <ul class="campanhas">
+            @foreach (var c in campanhas)
+            {
+                var percentual = Formatos.Percentual(c.ValorTotalArrecadado, c.MetaFinanceira);
+                <li>
+                    <div class="linha">
+                        <h3>@c.Titulo</h3>
+                        <strong class="percentual">@percentual%</strong>
+                    </div>
+                    <div class="barra" aria-hidden="true"><span style="width:@(Math.Min(percentual, 100))%"></span></div>
+                    <div class="linha">
+                        <p><strong>@Formatos.Reais(c.ValorTotalArrecadado)</strong> arrecadados de @Formatos.Reais(c.MetaFinanceira)</p>
+                        <AuthorizeView Roles="@Perfis.GestorOng">
+                            <NotAuthorized>
+                                <a class="botao" href="/doar/@c.Id" aria-label="Doar para @c.Titulo">Doar</a>
+                            </NotAuthorized>
+                        </AuthorizeView>
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+@code {
+    private List<CampanhaPublica> campanhas = [];
+    private string? erro;
+
+    [SupplyParameterFromQuery] private bool Doacao { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { campanhas = await Api.CampanhasAtivasAsync(); }
+        catch (ApiException ex) { erro = ex.Message; }
+    }
+}

@@ -27,17 +27,18 @@ Rode todos os comandos na raiz do repositório da API.
    kind create cluster --config k8s/kind-config.yaml
    ```
 
-2. Gere as imagens da API e do Worker:
+2. Gere as imagens da API, do site e do Worker:
 
    ```bash
    docker build -f src/ConexaoSolidaria.Api/Dockerfile -t conexao-solidaria-api:local .
+   docker build -f src/ConexaoSolidaria.Web/Dockerfile -t conexao-solidaria-web:local .
    docker build -f ../Conexao-Solidaria-FIAP-Worker/src/ConexaoSolidaria.Worker/Dockerfile -t conexao-solidaria-worker:local ../Conexao-Solidaria-FIAP-Worker
    ```
 
 3. Envie as imagens para o cluster:
 
    ```bash
-   kind load docker-image conexao-solidaria-api:local conexao-solidaria-worker:local --name conexao-solidaria
+   kind load docker-image conexao-solidaria-api:local conexao-solidaria-web:local conexao-solidaria-worker:local --name conexao-solidaria
    ```
 
 4. Crie o arquivo de senhas. Ele não vai para o Git. Os valores de exemplo já funcionam; se quiser, troque-os agora:
@@ -65,6 +66,7 @@ Use `kubectl apply -k`, não `-f`: a pasta usa Kustomize, que já vem no kubectl
 
 | O quê | Endereço | Acesso (valores de exemplo) |
 |---|---|---|
+| Site | http://localhost:30081 | gestor, abaixo |
 | Swagger da API | http://localhost:30080/swagger | gestor: `gestor@esperancasolidaria.org` / `Troque-Esta-Senha-1` |
 | Grafana | http://localhost:30300 | `admin` / `troque-esta-senha-grafana` |
 | RabbitMQ | http://localhost:31672 | `conexao` / `troque-esta-senha-mq` |
@@ -112,7 +114,7 @@ Os contadores recomeçam do zero quando um pod reinicia. O total que vale é o d
 |---|---|
 | `kind-config.yaml` | Cluster e portas publicadas no `localhost` |
 | `kustomization.yaml` | Lista do que é aplicado, nomes das imagens e origem do Secret |
-| `app/` | ConfigMap, API (2 réplicas), Worker, PostgreSQL, MongoDB e RabbitMQ |
+| `app/` | ConfigMap, API (2 réplicas), Worker, site, PostgreSQL, MongoDB e RabbitMQ |
 | `observabilidade/` | Prometheus, Grafana e o dashboard em JSON |
 | `zabbix/` | Zabbix, opcional |
 
@@ -138,9 +140,17 @@ kubectl delete -k k8s/zabbix
 
 ## Depois de mudar algo
 
-- **Código:** refaça os passos 2 e 3 e rode `kubectl -n conexao-solidaria rollout restart deployment/api deployment/worker`.
+- **Código:** refaça os passos 2 e 3 e rode `kubectl -n conexao-solidaria rollout restart deployment/api deployment/worker deployment/web`.
 - **ConfigMap da aplicação ou do Prometheus:** `kubectl apply -k k8s` e depois `rollout restart` do deployment afetado.
 - **Senhas dos bancos ou do RabbitMQ:** elas só valem na primeira subida, porque ficam gravadas nos volumes. Apague o cluster e suba de novo.
+
+### Cluster criado antes do site
+
+As portas do Kind são definidas na criação. Se o seu cluster é anterior ao site, faça os passos 2, 3 e 5 e abra o acesso com o comando abaixo, que precisa ficar rodando. O site responde em http://localhost:30081.
+
+```bash
+kubectl -n conexao-solidaria port-forward service/web 30081:8080
+```
 
 ## Apagar tudo
 
@@ -154,7 +164,7 @@ kind delete cluster --name conexao-solidaria
 
 | Sintoma | O que fazer |
 |---|---|
-| `ErrImagePull` em `api` ou `worker` | Faltou o passo 3 |
+| `ErrImagePull` em `api`, `web` ou `worker` | Faltou o passo 3 |
 | `secret.env: no such file` | Faltou o passo 4 |
 | Pod parado em `Pending` | Falta memória ou CPU: `kubectl -n conexao-solidaria describe pod <nome>` |
 | Porta em uso ao criar o cluster | Troque o `hostPort` em `kind-config.yaml` |
@@ -162,10 +172,12 @@ kind delete cluster --name conexao-solidaria
 
 ## Outros clusters (não testado)
 
-**Minikube:** troque o passo 1 por `minikube start --memory=4g` e o passo 3 por `minikube image load <imagem>`, uma vez por imagem. Para acessar, use `kubectl -n conexao-solidaria port-forward service/<nome> <porta local>:<porta>`: `api` 30080:8080, `grafana` 30300:3000, `rabbitmq-ui` 31672:15672, `prometheus` 30090:9090.
+**Minikube:** troque o passo 1 por `minikube start --memory=4g` e o passo 3 por `minikube image load <imagem>`, uma vez por imagem. Para acessar, use `kubectl -n conexao-solidaria port-forward service/<nome> <porta local>:<porta>`: `api` 30080:8080, `web` 30081:8080, `grafana` 30300:3000, `rabbitmq-ui` 31672:15672, `prometheus` 30090:9090.
 
 ## O que foi testado
 
 Em cluster Kind novo (Kubernetes 1.37, Linux), com os dois repositórios clonados lado a lado: passos 1 a 6, fluxo de doação completo, todos os endereços da tabela, dashboard com dados reais, fila com o Worker desligado e alerta do Zabbix.
+
+O site entrou depois: o fluxo completo foi testado com `docker compose`, e no Kind só a subida do pod e o endereço.
 
 Não foi testado: Windows, macOS, Minikube, Docker Desktop, imagens publicadas pelo CI e o download das imagens públicas pelo próprio cluster (no teste, elas foram baixadas antes e carregadas nele).
