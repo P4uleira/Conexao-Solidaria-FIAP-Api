@@ -6,6 +6,7 @@ nodes:
   - role: control-plane
     extraPortMappings:
       - { containerPort: 30080, hostPort: 30080, listenAddress: "127.0.0.1" } # API
+      - { containerPort: 30081, hostPort: 30081, listenAddress: "127.0.0.1" } # Site
       - { containerPort: 31672, hostPort: 31672, listenAddress: "127.0.0.1" } # RabbitMQ (interface de gestão)
       - { containerPort: 30300, hostPort: 30300, listenAddress: "127.0.0.1" } # Grafana
       - { containerPort: 30090, hostPort: 30090, listenAddress: "127.0.0.1" } # Prometheus

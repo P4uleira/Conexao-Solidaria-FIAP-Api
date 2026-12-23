@@ -1,0 +1,62 @@
+@page "/doar/{Id:guid}"
+@attribute [Authorize(Roles = Perfis.Doador)]
+@inject ApiClient Api
+@inject NavigationManager Navegacao
+
+<PageTitle>Doar | Conexão Solidária</PageTitle>
+
+<section class="faixa estreita">
+    @if (campanha is null)
+    {
+        <h1>Doar</h1>
+        <p class="aviso erro" role="alert">@(erro ?? "Esta campanha não está ativa.")</p>
+        <p><a href="/">Ver campanhas ativas</a></p>
+    }
+    else
+    {
+        <h1>Doar para @campanha.Titulo</h1>
+        <p><strong>@Formatos.Reais(campanha.ValorTotalArrecadado)</strong> arrecadados de @Formatos.Reais(campanha.MetaFinanceira)</p>
+        @if (erro is not null)
+        {
+            <p class="aviso erro" role="alert">@erro</p>
+        }
+        <EditForm Model="Modelo" FormName="doar" OnValidSubmit="EnviarAsync">
+            <DataAnnotationsValidator />
+            <label for="valor">Valor em reais</label>
+            <InputNumber id="valor" min="0.01" step="0.01" inputmode="decimal" @bind-Value="Modelo!.Valor" />
+            <ValidationMessage For="() => Modelo!.Valor" />
+            <button class="botao">Confirmar doação</button>
+        </EditForm>
+        <p>Isto registra uma intenção de doação. Nenhum pagamento é cobrado.</p>
+    }
+</section>
+
+@code {
+    private CampanhaPublica? campanha;
+    private string? erro;
+
+    [Parameter] public Guid Id { get; set; }
+    [SupplyParameterFromForm] private Formulario? Modelo { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Modelo ??= new();
+        try { campanha = (await Api.CampanhasAtivasAsync()).Find(c => c.Id == Id); }
+        catch (ApiException ex) { erro = ex.Message; }
+    }
+
+    private async Task EnviarAsync()
+    {
+        try
+        {
+            await Api.DoarAsync(Id, Modelo!.Valor!.Value);
+            Navegacao.NavigateTo("/?doacao=true#campanhas");
+        }
+        catch (ApiException ex) { erro = ex.Message; }
+    }
+
+    private class Formulario
+    {
+        [Required(ErrorMessage = "Informe o valor da doação.")] public decimal? Valor { get; set; }
+    }
+}

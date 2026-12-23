@@ -1,0 +1,28 @@
+@inherits LayoutComponentBase
+
+<header class="topo">
+    <a class="marca" href="/">Conexão Solidária</a>
+    <nav aria-label="Principal">
+        <AuthorizeView>
+            <Authorized>
+                @if (context.User.IsInRole(Perfis.GestorOng))
+                {
+                    <a href="/gestao">Gerenciar campanhas</a>
+                }
+                <form method="post" action="/sair">
+                    <AntiforgeryToken />
+                    <button class="link">Sair</button>
+                </form>
+            </Authorized>
+            <NotAuthorized>
+                <a href="/entrar">Entrar</a>
+                <a class="botao" href="/cadastro">Quero doar</a>
+            </NotAuthorized>
+        </AuthorizeView>
+    </nav>
+</header>
+<main>@Body</main>
+<footer>
+    <p><strong>ONG Esperança Solidária.</strong> Acolhendo crianças há mais de 10 anos.</p>
+    <p>Projeto acadêmico do Hackathon FIAP 11NETT. Nenhum pagamento real é feito.</p>
+</footer>

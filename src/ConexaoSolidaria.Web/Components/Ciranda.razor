@@ -1,0 +1,30 @@
+@* Ciranda de papel: crianças de mãos dadas. *@
+<svg class="ciranda" viewBox="0 0 640 300" role="img" aria-label="Crianças de papel recortado de mãos dadas">
+    <ellipse cx="320" cy="282" rx="310" ry="12" fill="#d99a12" />
+    @for (var i = 0; i < Cores.Length; i++)
+    {
+        var (roupa, sombra, pele, cabelo) = Cores[i];
+        <g transform="translate(@(i * 128) 0)">
+            <path d="M0 150 Q32 176 64 146 Q96 176 128 150" fill="none" stroke="@pele" stroke-width="16" stroke-linecap="round" />
+            <path d="M50 214v58M78 214v58" stroke="@pele" stroke-width="15" stroke-linecap="round" />
+            <path d="M40 276h20M68 276h20" stroke="#2b1533" stroke-width="14" stroke-linecap="round" />
+            <path d="@(i % 2 == 0 ? "M46 126h36l26 100H20z" : "M40 126h48v104H68v-26h-8v26H40z")" fill="@roupa" stroke="@roupa" stroke-width="8" stroke-linejoin="round" />
+            <path d="@(i % 2 == 0 ? "M66 126h16l26 100H76z" : "M68 126h20v104H68z")" fill="@sombra" />
+            <circle cx="64" cy="82" r="33" fill="@pele" />
+            <path d="@(i % 2 == 0 ? "M31 84a33 33 0 0 1 66 0q-14-18-33-18t-33 18zM28 78a11 11 0 1 1 6-20zM100 78a11 11 0 1 0-6-20z" : "M31 80a33 33 0 0 1 66 0q-20-4-32-16-12 14-34 16z")" fill="@cabelo" />
+            <circle cx="53" cy="88" r="3.4" fill="#2b1533" /><circle cx="75" cy="88" r="3.4" fill="#2b1533" />
+            <path d="M54 98q10 9 20 0" fill="none" stroke="#2b1533" stroke-width="3" stroke-linecap="round" />
+        </g>
+    }
+</svg>
+
+@code {
+    private static readonly (string Roupa, string Sombra, string Pele, string Cabelo)[] Cores =
+    [
+        ("#e5383b", "#c42a35", "#8d5a3b", "#2b1533"),
+        ("#1f7a8c", "#17616f", "#f1c29b", "#7a4322"),
+        ("#ffffff", "#f3dfe6", "#5d3a29", "#1d1020"),
+        ("#7b2d8b", "#632170", "#d99a6c", "#3a1f18"),
+        ("#e5383b", "#c42a35", "#f6d2b3", "#b5541c"),
+    ];
+}

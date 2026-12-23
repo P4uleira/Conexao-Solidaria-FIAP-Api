@@ -1,0 +1,114 @@
+@page "/gestao/nova"
+@page "/gestao/{Id:guid}"
+@attribute [Authorize(Roles = Perfis.GestorOng)]
+@inject ApiClient Api
+@inject NavigationManager Navegacao
+
+<PageTitle>@Titulo | Conexão Solidária</PageTitle>
+
+<section class="faixa estreita">
+    <h1>@Titulo</h1>
+    @if (erro is not null)
+    {
+        <p class="aviso erro" role="alert">@erro</p>
+    }
+    @if (Modelo is not null)
+    {
+        <EditForm Model="Modelo" FormName="campanha" OnValidSubmit="EnviarAsync">
+            <DataAnnotationsValidator />
+            <label for="titulo">Título</label>
+            <InputText id="titulo" @bind-Value="Modelo.Titulo" />
+            <ValidationMessage For="() => Modelo.Titulo" />
+            <label for="descricao">Descrição</label>
+            <InputTextArea id="descricao" rows="4" @bind-Value="Modelo.Descricao" />
+            <ValidationMessage For="() => Modelo.Descricao" />
+            <div class="par">
+                <div>
+                    <label for="inicio">Início</label>
+                    <InputDate id="inicio" @bind-Value="Modelo.Inicio" />
+                    <ValidationMessage For="() => Modelo.Inicio" />
+                </div>
+                <div>
+                    <label for="fim">Término</label>
+                    <InputDate id="fim" @bind-Value="Modelo.Fim" />
+                    <ValidationMessage For="() => Modelo.Fim" />
+                </div>
+            </div>
+            <div class="par">
+                <div>
+                    <label for="meta">Meta em reais</label>
+                    <InputNumber id="meta" min="0.01" step="0.01" inputmode="decimal" @bind-Value="Modelo.Meta" />
+                    <ValidationMessage For="() => Modelo.Meta" />
+                </div>
+                <div>
+                    <label for="status">Status</label>
+                    <InputSelect id="status" @bind-Value="Modelo.Status">
+                        <option value="@StatusCampanha.Ativa">Ativa</option>
+                        <option value="@StatusCampanha.Concluida">Concluída</option>
+                        <option value="@StatusCampanha.Cancelada">Cancelada</option>
+                    </InputSelect>
+                </div>
+            </div>
+            <button class="botao">Salvar</button>
+        </EditForm>
+    }
+    <p><a href="/gestao">Voltar para a lista</a></p>
+</section>
+
+@code {
+    private string? erro;
+
+    [Parameter] public Guid? Id { get; set; }
+    [SupplyParameterFromForm] private Formulario? Modelo { get; set; }
+
+    private string Titulo => Id is null ? "Nova campanha" : "Editar campanha";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Modelo is not null)
+            return;
+        if (Id is null)
+        {
+            Modelo = new() { Inicio = Formatos.DiaLocal(DateTimeOffset.UtcNow) };
+            return;
+        }
+        try
+        {
+            var c = await Api.CampanhaAsync(Id.Value);
+            Modelo = new()
+            {
+                Titulo = c.Titulo, Descricao = c.Descricao, Meta = c.MetaFinanceira, Status = c.Status,
+                Inicio = Formatos.DiaLocal(c.DataInicio), Fim = Formatos.DiaLocal(c.DataFim),
+            };
+        }
+        catch (ApiException ex) { erro = ex.Message; }
+    }
+
+    private async Task EnviarAsync()
+    {
+        var m = Modelo!;
+        var dados = new DadosCampanha(m.Titulo, m.Descricao, Formatos.InicioDoDia(m.Inicio!.Value),
+            Formatos.FimDoDia(m.Fim!.Value), m.Meta!.Value, m.Status);
+        try
+        {
+            if (Id is null)
+                await Api.CriarCampanhaAsync(dados);
+            else
+                await Api.EditarCampanhaAsync(Id.Value, dados);
+            Navegacao.NavigateTo("/gestao?salva=true");
+        }
+        catch (ApiException ex) { erro = ex.Message; }
+    }
+
+    private class Formulario
+    {
+        [Required(ErrorMessage = "Informe o título."), StringLength(150, ErrorMessage = "Use até 150 caracteres.")]
+        public string Titulo { get; set; } = "";
+        [Required(ErrorMessage = "Informe a descrição."), StringLength(2000, ErrorMessage = "Use até 2000 caracteres.")]
+        public string Descricao { get; set; } = "";
+        [Required(ErrorMessage = "Informe a data de início.")] public DateOnly? Inicio { get; set; }
+        [Required(ErrorMessage = "Informe a data de término.")] public DateOnly? Fim { get; set; }
+        [Required(ErrorMessage = "Informe a meta financeira.")] public decimal? Meta { get; set; }
+        public StatusCampanha Status { get; set; }
+    }
+}

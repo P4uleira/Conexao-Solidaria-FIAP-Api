@@ -53,8 +53,10 @@ services:
     ports: ["127.0.0.1:5672:5672", "127.0.0.1:15672:15672"]
     volumes: ["rabbitmq:/var/lib/rabbitmq"]
     hostname: rabbitmq
+    # Roda como o usuário rabbitmq: se rodasse como root antes de o servidor criar o
+    # .erlang.cookie, o arquivo ficaria do root e o RabbitMQ não iniciaria.
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      test: ["CMD", "su-exec", "rabbitmq", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
       interval: 5s
       timeout: 10s
       retries: 20
@@ -92,6 +94,16 @@ services:
       RabbitMq__Password: conexao-local
     ports: ["127.0.0.1:8081:8080"]
     depends_on: *infra
+
+  web:
+    image: conexao-solidaria-web
+    build:
+      context: .
+      dockerfile: src/ConexaoSolidaria.Web/Dockerfile
+    environment:
+      Api__BaseUrl: http://api:8080
+    ports: ["127.0.0.1:8082:8080"]
+    depends_on: [api]
 
 volumes:
   postgres:

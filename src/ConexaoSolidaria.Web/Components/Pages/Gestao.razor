@@ -1,0 +1,57 @@
+@page "/gestao"
+@attribute [Authorize(Roles = Perfis.GestorOng)]
+@inject ApiClient Api
+
+<PageTitle>Gerenciar campanhas | Conexão Solidária</PageTitle>
+
+<section class="faixa">
+    <div class="linha">
+        <h1>Campanhas</h1>
+        <a class="botao" href="/gestao/nova">Nova campanha</a>
+    </div>
+    @if (Salva)
+    {
+        <p class="aviso certo" role="status">Campanha salva.</p>
+    }
+    @if (erro is not null)
+    {
+        <p class="aviso erro" role="alert">@erro</p>
+    }
+    else if (campanhas.Count == 0)
+    {
+        <p>Nenhuma campanha ainda. Crie a primeira.</p>
+    }
+    else
+    {
+        <div class="rolagem">
+            <table>
+                <thead><tr><th>Título</th><th>Término</th><th class="numero">Meta</th><th>Status</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var c in campanhas)
+                    {
+                        <tr>
+                            <td>@c.Titulo</td>
+                            <td>@Formatos.Dia(c.DataFim)</td>
+                            <td class="numero">@Formatos.Reais(c.MetaFinanceira)</td>
+                            <td>@(c.Status == StatusCampanha.Concluida ? "Concluída" : c.Status)</td>
+                            <td><a href="/gestao/@c.Id" aria-label="Editar @c.Titulo">Editar</a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    private List<Campanha> campanhas = [];
+    private string? erro;
+
+    [SupplyParameterFromQuery] private bool Salva { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { campanhas = await Api.CampanhasAsync(); }
+        catch (ApiException ex) { erro = ex.Message; }
+    }
+}

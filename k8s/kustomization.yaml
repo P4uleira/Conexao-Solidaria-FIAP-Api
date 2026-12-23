@@ -10,6 +10,7 @@ resources:
   - app/rabbitmq.yaml
   - app/api.yaml
   - app/worker.yaml
+  - app/web.yaml
   - observabilidade/prometheus.yaml
   - observabilidade/grafana.yaml
 
@@ -19,6 +20,8 @@ images:
   - name: conexao-solidaria-api
     newTag: local
   - name: conexao-solidaria-worker
+    newTag: local
+  - name: conexao-solidaria-web
     newTag: local
 
 # secret.env não vai para o Git: copie de secret.env.example
